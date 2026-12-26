@@ -1,7 +1,10 @@
 package com.saku.finance.ui
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -9,8 +12,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,32 +29,44 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.saku.finance.data.model.NavTab
 import com.saku.finance.data.model.Transaction
 import com.saku.finance.data.model.TransactionType
 import com.saku.finance.ui.components.TransactionSheet
+import com.saku.finance.ui.screens.AppearanceSettingsScreen
+import com.saku.finance.ui.screens.DataSettingsScreen
+import com.saku.finance.ui.screens.GoalsScreen
+import com.saku.finance.ui.screens.NavbarSettingsScreen
 import com.saku.finance.ui.screens.OverviewScreen
 import com.saku.finance.ui.screens.PlanningScreen
+import com.saku.finance.ui.screens.ProfileSettingsScreen
 import com.saku.finance.ui.screens.SettingsScreen
 import com.saku.finance.ui.screens.TransactionsScreen
 import com.saku.finance.ui.screens.WalletsScreen
 import com.saku.finance.ui.state.SakuViewModel
 import com.saku.finance.ui.theme.SakuTheme
 
-private enum class SakuRoute(val route: String, val label: String, val icon: ImageVector) {
-    OVERVIEW("overview", "Ringkasan", Icons.Rounded.Dashboard),
-    TRANSACTIONS("transactions", "Transaksi", Icons.Rounded.ReceiptLong),
-    WALLETS("wallets", "Dompet", Icons.Rounded.AccountBalanceWallet),
-    PLANNING("planning", "Rencana", Icons.Rounded.CalendarMonth),
-    SETTINGS("settings", "Setelan", Icons.Rounded.Settings),
+private const val ROUTE_SETTINGS_APPEARANCE = "settings/appearance"
+private const val ROUTE_SETTINGS_NAVBAR = "settings/navbar"
+private const val ROUTE_SETTINGS_PROFILE = "settings/profile"
+private const val ROUTE_SETTINGS_DATA = "settings/data"
+
+fun navTabIcon(tab: NavTab): ImageVector = when (tab) {
+    NavTab.OVERVIEW -> Icons.Rounded.Dashboard
+    NavTab.TRANSACTIONS -> Icons.Rounded.ReceiptLong
+    NavTab.WALLETS -> Icons.Rounded.AccountBalanceWallet
+    NavTab.GOALS -> Icons.Rounded.Savings
+    NavTab.PLANNING -> Icons.Rounded.CalendarMonth
+    NavTab.SETTINGS -> Icons.Rounded.Settings
 }
 
 @Composable
@@ -60,7 +75,9 @@ fun SakuApp(viewModel: SakuViewModel) {
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: SakuRoute.OVERVIEW.route
+    val currentRoute = navBackStackEntry?.destination?.route ?: NavTab.OVERVIEW.route
+    val activeTabs = uiState.preferences.navTabs
+    val isSettingsSubScreen = currentRoute.startsWith("settings/")
 
     var txSheetOpen by remember { mutableStateOf(false) }
     var editingTx by remember { mutableStateOf<Transaction?>(null) }
@@ -72,8 +89,8 @@ fun SakuApp(viewModel: SakuViewModel) {
         }
     }
 
-    val navigateTo: (SakuRoute) -> Unit = { dest ->
-        navController.navigate(dest.route) {
+    val navigateToRoute: (String) -> Unit = { route ->
+        navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
                 saveState = true
             }
@@ -94,6 +111,8 @@ fun SakuApp(viewModel: SakuViewModel) {
         txSheetOpen = true
     }
 
+    val startRoute = remember { activeTabs.firstOrNull()?.route ?: NavTab.OVERVIEW.route }
+
     SakuTheme(
         themeMode = uiState.preferences.themeMode,
         useDynamicColor = uiState.preferences.useDynamicColor,
@@ -104,7 +123,7 @@ fun SakuApp(viewModel: SakuViewModel) {
             containerColor = MaterialTheme.colorScheme.surface,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             floatingActionButton = {
-                if (currentRoute == SakuRoute.OVERVIEW.route || currentRoute == SakuRoute.TRANSACTIONS.route) {
+                if (currentRoute == NavTab.OVERVIEW.route || currentRoute == NavTab.TRANSACTIONS.route) {
                     FloatingActionButton(
                         onClick = { openNewTx(TransactionType.EXPENSE) },
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -115,92 +134,135 @@ fun SakuApp(viewModel: SakuViewModel) {
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    SakuRoute.entries.forEach { dest ->
-                        NavigationBarItem(
-                            selected = currentRoute == dest.route,
-                            onClick = { navigateTo(dest) },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label, maxLines = 1) },
-                        )
+                if (!isSettingsSubScreen) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        activeTabs.forEach { tab ->
+                            NavigationBarItem(
+                                selected = currentRoute == tab.route,
+                                onClick = { navigateToRoute(tab.route) },
+                                icon = { Icon(navTabIcon(tab), contentDescription = tab.label) },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             },
         ) { innerPadding ->
-            if (!uiState.isReady) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
+            // Transisi sangat ringan (fade singkat / instant exit) agar tetap smooth di HP lama
+            NavHost(
+                navController = navController,
+                startDestination = startRoute,
+                modifier = Modifier.padding(innerPadding),
+                enterTransition = { fadeIn(animationSpec = tween(durationMillis = 120)) },
+                exitTransition = { ExitTransition.None },
+                popEnterTransition = { EnterTransition.None },
+                popExitTransition = { fadeOut(animationSpec = tween(durationMillis = 90)) },
+            ) {
+                composable(NavTab.OVERVIEW.route) {
+                    OverviewScreen(
+                        uiState = uiState,
+                        onShiftMonth = viewModel::shiftMonth,
+                        onToggleMasked = viewModel::toggleMasked,
+                        onOpenNewTx = openNewTx,
+                        onEditTx = openEditTx,
+                        onNavigateTransactions = { navigateToRoute(NavTab.TRANSACTIONS.route) },
+                        onNavigatePlanning = { navigateToRoute(NavTab.PLANNING.route) },
+                        onLoadSampleData = viewModel::loadSampleData,
+                    )
                 }
-            } else {
-                NavHost(
-                    navController = navController,
-                    startDestination = SakuRoute.OVERVIEW.route,
-                    modifier = Modifier.padding(innerPadding),
-                ) {
-                    composable(SakuRoute.OVERVIEW.route) {
-                        OverviewScreen(
-                            uiState = uiState,
-                            onShiftMonth = viewModel::shiftMonth,
-                            onToggleMasked = viewModel::toggleMasked,
-                            onOpenNewTx = openNewTx,
-                            onEditTx = openEditTx,
-                            onNavigateTransactions = { navigateTo(SakuRoute.TRANSACTIONS) },
-                            onNavigatePlanning = { navigateTo(SakuRoute.PLANNING) },
-                            onLoadSampleData = viewModel::loadSampleData,
-                        )
-                    }
-                    composable(SakuRoute.TRANSACTIONS.route) {
-                        TransactionsScreen(
-                            uiState = uiState,
-                            onEditTx = openEditTx,
-                            onDuplicateTx = viewModel::duplicateTransaction,
-                            onDeleteTx = viewModel::deleteTransaction,
-                            onBuildCsv = viewModel::buildCsv,
-                            onNotify = viewModel::notifyMessage,
-                        )
-                    }
-                    composable(SakuRoute.WALLETS.route) {
-                        WalletsScreen(
-                            uiState = uiState,
-                            onSaveWallet = viewModel::saveWallet,
-                            onDeleteWallet = viewModel::deleteWallet,
-                            onAddGoal = viewModel::addGoal,
-                            onDepositGoal = viewModel::depositGoal,
-                            onDeleteGoal = viewModel::deleteGoal,
-                        )
-                    }
-                    composable(SakuRoute.PLANNING.route) {
-                        PlanningScreen(
-                            uiState = uiState,
-                            onShiftMonth = viewModel::shiftMonth,
-                            onUpsertBudget = viewModel::upsertBudget,
-                            onDeleteBudget = viewModel::deleteBudget,
-                            onAddRecurring = viewModel::addRecurring,
-                            onPayRecurring = viewModel::payRecurring,
-                            onDeleteRecurring = viewModel::deleteRecurring,
-                            onAddDebt = viewModel::addDebt,
-                            onPayDebt = viewModel::payDebt,
-                            onDeleteDebt = viewModel::deleteDebt,
-                        )
-                    }
-                    composable(SakuRoute.SETTINGS.route) {
-                        SettingsScreen(
-                            uiState = uiState,
-                            onUpdatePreferences = viewModel::updatePreferences,
-                            onBuildBackupJson = viewModel::buildBackupJson,
-                            onImportBackupJson = viewModel::importBackupJson,
-                            onLoadSampleData = viewModel::loadSampleData,
-                            onClearAllData = viewModel::clearAllData,
-                            onNotify = viewModel::notifyMessage,
-                        )
-                    }
+                composable(NavTab.TRANSACTIONS.route) {
+                    TransactionsScreen(
+                        uiState = uiState,
+                        onEditTx = openEditTx,
+                        onDuplicateTx = viewModel::duplicateTransaction,
+                        onDeleteTx = viewModel::deleteTransaction,
+                        onBuildCsv = viewModel::buildCsv,
+                        onNotify = viewModel::notifyMessage,
+                    )
+                }
+                composable(NavTab.WALLETS.route) {
+                    WalletsScreen(
+                        uiState = uiState,
+                        onSaveWallet = viewModel::saveWallet,
+                        onDeleteWallet = viewModel::deleteWallet,
+                        onAddGoal = viewModel::addGoal,
+                        onDepositGoal = viewModel::depositGoal,
+                        onDeleteGoal = viewModel::deleteGoal,
+                        showGoalsToggle = !activeTabs.contains(NavTab.GOALS),
+                    )
+                }
+                composable(NavTab.GOALS.route) {
+                    GoalsScreen(
+                        uiState = uiState,
+                        onAddGoal = viewModel::addGoal,
+                        onDepositGoal = viewModel::depositGoal,
+                        onDeleteGoal = viewModel::deleteGoal,
+                    )
+                }
+                composable(NavTab.PLANNING.route) {
+                    PlanningScreen(
+                        uiState = uiState,
+                        onShiftMonth = viewModel::shiftMonth,
+                        onUpsertBudget = viewModel::upsertBudget,
+                        onDeleteBudget = viewModel::deleteBudget,
+                        onAddRecurring = viewModel::addRecurring,
+                        onPayRecurring = viewModel::payRecurring,
+                        onDeleteRecurring = viewModel::deleteRecurring,
+                        onAddDebt = viewModel::addDebt,
+                        onPayDebt = viewModel::payDebt,
+                        onDeleteDebt = viewModel::deleteDebt,
+                    )
+                }
+                composable(NavTab.SETTINGS.route) {
+                    SettingsScreen(
+                        uiState = uiState,
+                        onOpenAppearance = { navController.navigate(ROUTE_SETTINGS_APPEARANCE) },
+                        onOpenNavbar = { navController.navigate(ROUTE_SETTINGS_NAVBAR) },
+                        onOpenProfile = { navController.navigate(ROUTE_SETTINGS_PROFILE) },
+                        onOpenData = { navController.navigate(ROUTE_SETTINGS_DATA) },
+                    )
+                }
+                composable(ROUTE_SETTINGS_APPEARANCE) {
+                    AppearanceSettingsScreen(
+                        prefs = uiState.preferences,
+                        onBack = { navController.popBackStack() },
+                        onUpdatePreferences = viewModel::updatePreferences,
+                    )
+                }
+                composable(ROUTE_SETTINGS_NAVBAR) {
+                    NavbarSettingsScreen(
+                        activeTabs = uiState.preferences.navTabs,
+                        onBack = { navController.popBackStack() },
+                        onSaveTabs = viewModel::setNavTabs,
+                        onResetTabs = viewModel::resetNavTabs,
+                    )
+                }
+                composable(ROUTE_SETTINGS_PROFILE) {
+                    ProfileSettingsScreen(
+                        prefs = uiState.preferences,
+                        onBack = { navController.popBackStack() },
+                        onUpdatePreferences = viewModel::updatePreferences,
+                        onNotify = viewModel::notifyMessage,
+                    )
+                }
+                composable(ROUTE_SETTINGS_DATA) {
+                    DataSettingsScreen(
+                        uiState = uiState,
+                        onBack = { navController.popBackStack() },
+                        onBuildBackupJson = viewModel::buildBackupJson,
+                        onImportBackupJson = viewModel::importBackupJson,
+                        onLoadSampleData = viewModel::loadSampleData,
+                        onClearAllData = viewModel::clearAllData,
+                        onNotify = viewModel::notifyMessage,
+                    )
                 }
             }
         }
@@ -212,7 +274,7 @@ fun SakuApp(viewModel: SakuViewModel) {
                 wallets = uiState.wallets,
                 currency = uiState.preferences.currency,
                 onDismiss = { txSheetOpen = false },
-                onGoToWallets = { navigateTo(SakuRoute.WALLETS) },
+                onGoToWallets = { navigateToRoute(NavTab.WALLETS.route) },
                 onSave = { id, type, amount, category, title, note, date, walletId, toWalletId, tags, createdAt ->
                     viewModel.saveTransaction(
                         id = id,

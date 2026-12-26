@@ -31,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.saku.finance.ui.components.ScreenHeader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -110,38 +111,26 @@ fun TransactionsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text(
-                        text = "Transaksi",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (scopeAll) "Semua periode · ${filtered.size} catatan"
-                        else "${Formatters.formatMonthLabel(uiState.selectedMonth)} · ${filtered.size} catatan",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        val suffix = if (scopeAll) "semua" else uiState.selectedMonth
-                        csvLauncher.launch("saku-transaksi-$suffix.csv")
-                    },
-                    enabled = filtered.isNotEmpty(),
-                ) {
-                    Icon(Icons.Rounded.Download, contentDescription = "Ekspor CSV")
-                }
-            }
+        item(key = "header") {
+            ScreenHeader(
+                title = "Transaksi",
+                subtitle = if (scopeAll) "Semua periode · ${filtered.size} catatan"
+                else "${Formatters.formatMonthLabel(uiState.selectedMonth)} · ${filtered.size} catatan",
+                trailing = {
+                    IconButton(
+                        onClick = {
+                            val suffix = if (scopeAll) "semua" else uiState.selectedMonth
+                            csvLauncher.launch("saku-transaksi-$suffix.csv")
+                        },
+                        enabled = filtered.isNotEmpty(),
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = "Ekspor CSV")
+                    }
+                },
+            )
         }
 
         item {
@@ -238,19 +227,31 @@ fun TransactionsScreen(
                 }
             }
         } else {
-            items(grouped.entries.toList(), key = { it.key }) { (dateKey, dayItems) ->
+            items(grouped.entries.toList(), key = { it.key }, contentType = { "tx_group" }) { (dateKey, dayItems) ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Column {
-                        Text(
-                            text = Formatters.formatDateId(dateKey),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = Formatters.formatDateId(dateKey),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = "${dayItems.size} catatan",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         dayItems.forEachIndexed { idx, tx ->
                             var menuExpanded by remember(tx.id) { mutableStateOf(false) }
                             TransactionRow(

@@ -64,13 +64,22 @@ object FinanceConstants {
     }
 }
 
+private val parsedColorCache = java.util.concurrent.ConcurrentHashMap<String, Color>()
+
 fun sanitizeHex(hex: String?, fallback: String = "#2E6A4F"): String {
     val value = hex?.trim() ?: return fallback
-    return if (Regex("^#[0-9a-fA-F]{6}$").matches(value)) value.uppercase() else fallback
+    return if (value.length == 7 && value[0] == '#' && value.drop(1).all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+        value.uppercase()
+    } else {
+        fallback
+    }
 }
 
 fun parseHexColor(hex: String, fallback: Color = Color(0xFF2E6A4F)): Color {
-    return runCatching {
-        Color(android.graphics.Color.parseColor(sanitizeHex(hex)))
-    }.getOrDefault(fallback)
+    val clean = sanitizeHex(hex)
+    return parsedColorCache.getOrPut(clean) {
+        runCatching {
+            Color(android.graphics.Color.parseColor(clean))
+        }.getOrDefault(fallback)
+    }
 }

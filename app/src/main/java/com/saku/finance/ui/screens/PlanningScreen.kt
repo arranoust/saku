@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,7 +30,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -49,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -60,6 +57,8 @@ import com.saku.finance.data.model.RecurringFrequency
 import com.saku.finance.data.model.TransactionType
 import com.saku.finance.ui.components.DatePickerField
 import com.saku.finance.ui.components.MonthSelectorPill
+import com.saku.finance.ui.components.SakuProgressBar
+import com.saku.finance.ui.components.ScreenHeader
 import com.saku.finance.ui.components.WalletDropdownField
 import com.saku.finance.ui.state.SakuUiState
 import com.saku.finance.ui.theme.LocalSakuColors
@@ -104,15 +103,14 @@ fun PlanningScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Perencanaan",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScreenHeader(
+                    title = "Perencanaan",
+                    subtitle = "Atur anggaran, tagihan rutin, dan hutang/piutang",
                 )
                 val tabs = listOf("Anggaran", "Rutin", "Hutang")
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -185,14 +183,10 @@ fun PlanningScreen(
                                         Icon(Icons.Rounded.Delete, contentDescription = "Hapus anggaran", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                LinearProgressIndicator(
-                                    progress = { ratio.coerceIn(0f, 1f) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                SakuProgressBar(
+                                    progress = ratio,
                                     color = color,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    height = 8.dp,
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -412,14 +406,10 @@ fun PlanningScreen(
                                         Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                                LinearProgressIndicator(
-                                    progress = { ratio },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                SakuProgressBar(
+                                    progress = ratio,
                                     color = if (debt.kind == DebtKind.PAYABLE) sakuColors.expense else sakuColors.income,
-                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    height = 6.dp,
                                 )
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),

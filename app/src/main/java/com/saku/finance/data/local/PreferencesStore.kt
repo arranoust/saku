@@ -1,12 +1,14 @@
 package com.saku.finance.data.local
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.saku.finance.data.model.CornerStyle
 import com.saku.finance.data.model.CurrencyCode
+import com.saku.finance.data.model.NavTab
 import com.saku.finance.data.model.ThemeMode
 import com.saku.finance.data.model.UserPreferences
 import com.saku.finance.util.sanitizeHex
@@ -25,10 +27,17 @@ class PreferencesStore(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val CORNER_STYLE = stringPreferencesKey("corner_style")
         val MASKED = booleanPreferencesKey("masked")
+        val NAV_TABS = stringPreferencesKey("nav_tabs")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = context.sakuPrefsDataStore.data.map { prefs ->
-        UserPreferences(
+    private fun readPrefs(prefs: Preferences): UserPreferences {
+        val parsedTabs = prefs[Keys.NAV_TABS]
+            ?.split(",")
+            ?.mapNotNull { token -> runCatching { NavTab.valueOf(token.trim()) }.getOrNull() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: NavTab.DEFAULT_ACTIVE
+
+        return UserPreferences(
             displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna Saku",
             currency = prefs[Keys.CURRENCY]
                 ?.let { runCatching { CurrencyCode.valueOf(it) }.getOrNull() }
@@ -42,29 +51,19 @@ class PreferencesStore(private val context: Context) {
                 ?.let { runCatching { CornerStyle.valueOf(it) }.getOrNull() }
                 ?: CornerStyle.STANDARD,
             masked = prefs[Keys.MASKED] ?: false,
+            navTabs = NavTab.sanitize(parsedTabs),
         )
     }
+
+    val preferencesFlow: Flow<UserPreferences> = context.sakuPrefsDataStore.data.map(::readPrefs)
 
     suspend fun getCurrent(): UserPreferences = preferencesFlow.first()
 
     suspend fun update(transform: (UserPreferences) -> UserPreferences) {
         context.sakuPrefsDataStore.edit { prefs ->
-            val current = UserPreferences(
-                displayName = prefs[Keys.DISPLAY_NAME]?.takeIf { it.isNotBlank() } ?: "Pengguna Saku",
-                currency = prefs[Keys.CURRENCY]
-                    ?.let { runCatching { CurrencyCode.valueOf(it) }.getOrNull() }
-                    ?: CurrencyCode.IDR,
-                useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
-                seedColorHex = sanitizeHex(prefs[Keys.SEED_COLOR], "#2E6A4F"),
-                themeMode = prefs[Keys.THEME_MODE]
-                    ?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                    ?: ThemeMode.SYSTEM,
-                cornerStyle = prefs[Keys.CORNER_STYLE]
-                    ?.let { runCatching { CornerStyle.valueOf(it) }.getOrNull() }
-                    ?: CornerStyle.STANDARD,
-                masked = prefs[Keys.MASKED] ?: false,
-            )
+            val current = readPrefs(prefs)
             val next = transform(current)
+            val cleanTabs = NavTab.sanitize(next.navTabs)
             prefs[Keys.DISPLAY_NAME] = next.displayName.trim().take(80).ifBlank { "Pengguna Saku" }
             prefs[Keys.CURRENCY] = next.currency.name
             prefs[Keys.USE_DYNAMIC_COLOR] = next.useDynamicColor
@@ -72,6 +71,7 @@ class PreferencesStore(private val context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.CORNER_STYLE] = next.cornerStyle.name
             prefs[Keys.MASKED] = next.masked
+            prefs[Keys.NAV_TABS] = cleanTabs.joinToString(",") { it.name }
         }
     }
 }

@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.saku.finance.data.model.Budget
 import com.saku.finance.data.model.Debt
 import com.saku.finance.data.model.DebtKind
+import com.saku.finance.data.model.NavTab
 import com.saku.finance.data.model.RecurringBill
 import com.saku.finance.data.model.RecurringFrequency
 import com.saku.finance.data.model.SavingsGoal
@@ -122,7 +123,7 @@ class SakuViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(
             scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.Eagerly,
             initialValue = SakuUiState(),
         )
 
@@ -238,6 +239,16 @@ class SakuViewModel(
         viewModelScope.launch {
             repository.updatePreferences(transform)
         }
+    }
+
+    fun setNavTabs(tabs: List<NavTab>) {
+        val clean = NavTab.sanitize(tabs)
+        updatePreferences { it.copy(navTabs = clean) }
+    }
+
+    fun resetNavTabs() {
+        setNavTabs(NavTab.DEFAULT_ACTIVE)
+        emitMessage("Navigasi bawah dikembalikan ke default.")
     }
 
     fun saveWallet(

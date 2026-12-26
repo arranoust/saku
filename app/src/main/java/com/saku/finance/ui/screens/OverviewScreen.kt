@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
@@ -31,7 +30,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +49,8 @@ import com.saku.finance.data.model.TransactionType
 import com.saku.finance.ui.components.CashflowBarChart
 import com.saku.finance.ui.components.CategoryDonutChart
 import com.saku.finance.ui.components.MonthSelectorPill
+import com.saku.finance.ui.components.SakuProgressBar
+import com.saku.finance.ui.components.ScreenHeader
 import com.saku.finance.ui.components.TransactionRow
 import com.saku.finance.ui.state.SakuUiState
 import com.saku.finance.ui.theme.LocalSakuColors
@@ -86,56 +87,46 @@ fun OverviewScreen(
         uiState.budgets.filter { it.monthKey == uiState.selectedMonth }
     }
 
-    val firstName = uiState.preferences.displayName.trim().substringBefore(" ").ifBlank { "Teman" }
+    val firstName = remember(uiState.preferences.displayName) {
+        uiState.preferences.displayName.trim().substringBefore(" ").ifBlank { "Teman" }
+    }
     val isEmpty = uiState.wallets.isEmpty() && uiState.transactions.isEmpty()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
+        item(key = "header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Halo, $firstName",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                ScreenHeader(
+                    title = "Halo, $firstName",
+                    subtitle = "Ringkasan keuangan pribadi",
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Ringkasan keuangan pribadi",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    MonthSelectorPill(
-                        monthKey = uiState.selectedMonth,
-                        onPrevious = { onShiftMonth(-1) },
-                        onNext = { onShiftMonth(1) },
-                    )
-                }
+                MonthSelectorPill(
+                    monthKey = uiState.selectedMonth,
+                    onPrevious = { onShiftMonth(-1) },
+                    onNext = { onShiftMonth(1) },
+                )
             }
         }
 
         if (isEmpty) {
-            item {
+            item(key = "empty_onboarding") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                     shape = MaterialTheme.shapes.extraLarge,
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(30.dp),
                         )
                         Text(
                             text = "Selamat datang di Saku",
@@ -143,7 +134,7 @@ fun OverviewScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
-                            text = "Data keuangan tersimpan 100% lokal di perangkat ini tanpa akun atau internet. Muat data contoh atau tambahkan dompet pertamamu.",
+                            text = "Semua catatan tersimpan 100% lokal di perangkat ini tanpa akun atau internet. Muat data contoh untuk mencoba atau langsung buat dompet pertamamu.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
@@ -161,8 +152,8 @@ fun OverviewScreen(
                 }
             }
         } else {
-            // Hero Balance Card (Material You primaryContainer)
-            item {
+            // 1. Hero Balance Card
+            item(key = "hero_balance") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.primaryContainer,
@@ -226,70 +217,74 @@ fun OverviewScreen(
                 }
             }
 
-            // Monthly Summary Metrics
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    MetricMiniCard(
-                        title = "Pemasukan",
-                        value = Formatters.formatMoney(uiState.monthIncome, currency, masked),
-                        valueColor = sakuColors.income,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MetricMiniCard(
-                        title = "Pengeluaran",
-                        value = Formatters.formatMoney(uiState.monthExpense, currency, masked),
-                        valueColor = sakuColors.expense,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            item {
+            // 2. Cohesive Monthly Summary Card
+            item(key = "monthly_summary") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column {
-                            Text(
-                                text = "Arus Kas Bersih",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            SummaryMetric(
+                                label = "Pemasukan",
+                                value = Formatters.formatMoney(uiState.monthIncome, currency, masked),
+                                valueColor = sakuColors.income,
+                                modifier = Modifier.weight(1f),
                             )
-                            Text(
-                                text = Formatters.formatMoney(netCashflow, currency, masked),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (netCashflow >= 0) sakuColors.income else sakuColors.expense,
+                            SummaryMetric(
+                                label = "Pengeluaran",
+                                value = Formatters.formatMoney(uiState.monthExpense, currency, masked),
+                                valueColor = sakuColors.expense,
+                                modifier = Modifier.weight(1f),
                             )
                         }
-                        Surface(
-                            color = if (savingsRate >= 0) sakuColors.incomeContainer else sakuColors.expenseContainer,
-                            shape = MaterialTheme.shapes.small,
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "Tabungan $savingsRate%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (savingsRate >= 0) sakuColors.income else sakuColors.expense,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
+                            Column {
+                                Text(
+                                    text = "Arus Kas Bersih",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    text = Formatters.formatMoney(netCashflow, currency, masked),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (netCashflow >= 0) sakuColors.income else sakuColors.expense,
+                                )
+                            }
+                            Surface(
+                                color = if (savingsRate >= 0) sakuColors.incomeContainer else sakuColors.expenseContainer,
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Text(
+                                    text = "Tabungan $savingsRate%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (savingsRate >= 0) sakuColors.income else sakuColors.expense,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Cashflow 6-Month Bar Chart
-            item {
-                SectionCard(title = "Tren Arus Kas") {
+            // 3. Cashflow 6-Month Chart
+            item(key = "chart_cashflow") {
+                OverviewSectionCard(title = "Tren 6 Bulan") {
                     CashflowBarChart(
                         data = uiState.sixMonthData,
                         currency = currency,
@@ -298,9 +293,9 @@ fun OverviewScreen(
                 }
             }
 
-            // Category Donut Chart
-            item {
-                SectionCard(title = "Pengeluaran per Kategori") {
+            // 4. Category Breakdown Donut
+            item(key = "chart_categories") {
+                OverviewSectionCard(title = "Kategori Pengeluaran") {
                     CategoryDonutChart(
                         slices = uiState.categorySlices,
                         totalExpense = uiState.monthExpense,
@@ -310,10 +305,10 @@ fun OverviewScreen(
                 }
             }
 
-            // Budget Snapshot
+            // 5. Budget Snapshot
             if (monthBudgets.isNotEmpty()) {
-                item {
-                    SectionCard(
+                item(key = "budgets_snapshot") {
+                    OverviewSectionCard(
                         title = "Anggaran Bulan Ini",
                         actionLabel = "Kelola",
                         onAction = onNavigatePlanning,
@@ -327,7 +322,7 @@ fun OverviewScreen(
                                     ratio >= 0.8f -> sakuColors.warning
                                     else -> MaterialTheme.colorScheme.primary
                                 }
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -343,15 +338,7 @@ fun OverviewScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    LinearProgressIndicator(
-                                        progress = { ratio.coerceIn(0f, 1f) },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                            .clip(RoundedCornerShape(4.dp)),
-                                        color = barColor,
-                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    )
+                                    SakuProgressBar(progress = ratio, color = barColor, height = 7.dp)
                                 }
                             }
                         }
@@ -359,8 +346,8 @@ fun OverviewScreen(
                 }
             }
 
-            // Recent Transactions
-            item {
+            // 6. Recent Transactions
+            item(key = "recent_transactions") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -370,7 +357,7 @@ fun OverviewScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+                                .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -403,7 +390,7 @@ fun OverviewScreen(
                                 if (idx < monthTransactions.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 16.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
                                     )
                                 }
                             }
@@ -449,40 +436,31 @@ private fun QuickActionPill(
 }
 
 @Composable
-private fun MetricMiniCard(
-    title: String,
+private fun SummaryMetric(
+    label: String,
     value: String,
-    valueColor: androidx.compose.ui.graphics.Color,
+    valueColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.large,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
-private fun SectionCard(
+private fun OverviewSectionCard(
     title: String,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,

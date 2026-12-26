@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -38,8 +41,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.saku.finance.data.model.CurrencyCode
 import com.saku.finance.data.model.Transaction
@@ -47,9 +52,85 @@ import com.saku.finance.data.model.TransactionType
 import com.saku.finance.ui.theme.LocalSakuColors
 import com.saku.finance.util.FinanceConstants
 import com.saku.finance.util.Formatters
+import com.saku.finance.util.parseHexColor
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+
+/**
+ * Header atas konsisten dengan ruang napas nyaman di bawah status bar.
+ */
+@Composable
+fun ScreenHeader(
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(12.dp))
+            trailing()
+        }
+    }
+}
+
+/**
+ * Progress bar super ringan tanpa animasi/Canvas berat dari M3 LinearProgressIndicator,
+ * jauh lebih smooth di HP lama.
+ */
+@Composable
+fun SakuProgressBar(
+    progress: Float,
+    color: Color,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    height: Dp = 7.dp,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(height))
+            .background(trackColor),
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(height))
+                    .background(color),
+            )
+        }
+    }
+}
 
 @Composable
 fun MonthSelectorPill(
@@ -65,28 +146,31 @@ fun MonthSelectorPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(0.dp),
+            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp),
         ) {
-            IconButton(onClick = onPrevious, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onPrevious, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronLeft,
                     contentDescription = "Bulan sebelumnya",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Text(
                 text = Formatters.formatMonthLabel(monthKey),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 6.dp),
+                modifier = Modifier.padding(horizontal = 4.dp),
                 maxLines = 1,
             )
-            IconButton(onClick = onNext, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onNext, modifier = Modifier.size(34.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = "Bulan berikutnya",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -105,19 +189,19 @@ fun TransactionRow(
 ) {
     val sakuColors = LocalSakuColors.current
     val (bgColor, fgColor, icon, sign) = when (tx.type) {
-        TransactionType.INCOME -> Quadruple(
+        TransactionType.INCOME -> TxVisual(
             sakuColors.incomeContainer,
             sakuColors.income,
             Icons.Rounded.ArrowDownward,
             "+",
         )
-        TransactionType.EXPENSE -> Quadruple(
+        TransactionType.EXPENSE -> TxVisual(
             sakuColors.expenseContainer,
             sakuColors.expense,
             Icons.Rounded.ArrowUpward,
             "-",
         )
-        TransactionType.TRANSFER -> Quadruple(
+        TransactionType.TRANSFER -> TxVisual(
             MaterialTheme.colorScheme.tertiaryContainer,
             MaterialTheme.colorScheme.onTertiaryContainer,
             Icons.Rounded.SwapHoriz,
@@ -125,22 +209,30 @@ fun TransactionRow(
         )
     }
 
-    val walletDesc = if (tx.type == TransactionType.TRANSFER && tx.toWalletId != null) {
-        "${walletNames[tx.walletId] ?: "Dompet"} → ${walletNames[tx.toWalletId] ?: "Tujuan"}"
-    } else {
-        walletNames[tx.walletId] ?: "Dompet"
+    val walletDesc = remember(tx.type, tx.walletId, tx.toWalletId, walletNames) {
+        if (tx.type == TransactionType.TRANSFER && tx.toWalletId != null) {
+            "${walletNames[tx.walletId] ?: "Dompet"} → ${walletNames[tx.toWalletId] ?: "Tujuan"}"
+        } else {
+            walletNames[tx.walletId] ?: "Dompet"
+        }
     }
+
+    val formattedAmount = remember(tx.amount, currency, masked, sign) {
+        if (masked) "${currency.symbol} ••••" else "$sign${Formatters.formatMoney(tx.amount, currency)}"
+    }
+
+    val formattedDate = remember(tx.date) { Formatters.formatDateId(tx.date) }
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 14.dp, end = if (trailing != null) 4.dp else 14.dp, top = 11.dp, bottom = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(38.dp)
                 .clip(CircleShape)
                 .background(bgColor),
             contentAlignment = Alignment.Center,
@@ -149,7 +241,7 @@ fun TransactionRow(
                 imageVector = icon,
                 contentDescription = tx.type.label,
                 tint = fgColor,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
 
@@ -177,14 +269,14 @@ fun TransactionRow(
 
         Column(horizontalAlignment = Alignment.End) {
             Text(
-                text = if (masked) "${currency.symbol} ••••" else "$sign${Formatters.formatMoney(tx.amount, currency)}",
+                text = formattedAmount,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = if (tx.type == TransactionType.TRANSFER) MaterialTheme.colorScheme.onSurface else fgColor,
                 maxLines = 1,
             )
             Text(
-                text = Formatters.formatDateId(tx.date),
+                text = formattedDate,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -197,7 +289,12 @@ fun TransactionRow(
     }
 }
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class TxVisual(
+    val bg: Color,
+    val fg: Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val sign: String,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -230,9 +327,11 @@ fun DatePickerField(
     }
 
     if (showDialog) {
-        val initialMillis = runCatching {
-            LocalDate.parse(isoDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }.getOrElse { System.currentTimeMillis() }
+        val initialMillis = remember(isoDate) {
+            runCatching {
+                LocalDate.parse(isoDate).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            }.getOrElse { System.currentTimeMillis() }
+        }
 
         val state = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
         DatePickerDialog(
@@ -270,7 +369,7 @@ fun ColorSwatchRow(
     ) {
         FinanceConstants.WALLET_COLORS.forEach { hex ->
             val selected = selectedHex.equals(hex, ignoreCase = true)
-            val color = com.saku.finance.util.parseHexColor(hex)
+            val color = parseHexColor(hex)
             Box(
                 modifier = Modifier
                     .size(if (selected) 34.dp else 28.dp)

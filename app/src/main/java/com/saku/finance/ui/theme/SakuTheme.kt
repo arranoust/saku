@@ -1,5 +1,6 @@
 package com.saku.finance.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,10 +11,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -151,15 +156,30 @@ fun SakuTheme(
     }
 
     val context = LocalContext.current
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        DisposableEffect(isDark) {
+            val window = (context as? Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !isDark
+                controller.isAppearanceLightNavigationBars = !isDark
+            }
+            onDispose {}
+        }
+    }
+
     val supportsWallpaperColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val colorScheme = when {
-        useDynamicColor && supportsWallpaperColor && isDark -> dynamicDarkColorScheme(context)
-        useDynamicColor && supportsWallpaperColor && !isDark -> dynamicLightColorScheme(context)
-        else -> MaterialYouPalette.generateColorScheme(seedColorHex, isDark)
+    val colorScheme = remember(isDark, useDynamicColor, seedColorHex, supportsWallpaperColor) {
+        when {
+            useDynamicColor && supportsWallpaperColor && isDark -> dynamicDarkColorScheme(context)
+            useDynamicColor && supportsWallpaperColor && !isDark -> dynamicLightColorScheme(context)
+            else -> MaterialYouPalette.generateColorScheme(seedColorHex, isDark)
+        }
     }
 
     val semanticColors = if (isDark) DarkSemanticColors else LightSemanticColors
-    val shapes = shapesForCornerStyle(cornerStyle)
+    val shapes = remember(cornerStyle) { shapesForCornerStyle(cornerStyle) }
 
     CompositionLocalProvider(LocalSakuColors provides semanticColors) {
         MaterialTheme(

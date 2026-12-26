@@ -67,6 +67,39 @@ enum class CornerStyle(val label: String) {
 }
 
 @Serializable
+enum class NavTab(val route: String, val label: String, val required: Boolean = false) {
+    OVERVIEW("overview", "Ringkasan"),
+    TRANSACTIONS("transactions", "Transaksi"),
+    WALLETS("wallets", "Dompet"),
+    GOALS("goals", "Tabungan"),
+    PLANNING("planning", "Rencana"),
+    SETTINGS("settings", "Setelan", required = true);
+
+    companion object {
+        val DEFAULT_ACTIVE = listOf(OVERVIEW, TRANSACTIONS, WALLETS, PLANNING, SETTINGS)
+        const val MIN_TABS = 2
+        const val MAX_TABS = 5
+
+        fun sanitize(raw: List<NavTab>): List<NavTab> {
+            val distinct = raw.distinct().toMutableList()
+            if (!distinct.contains(SETTINGS)) {
+                if (distinct.size >= MAX_TABS) distinct[distinct.lastIndex] = SETTINGS
+                else distinct.add(SETTINGS)
+            }
+            val capped = distinct.take(MAX_TABS).toMutableList()
+            if (!capped.contains(SETTINGS)) {
+                capped[capped.lastIndex] = SETTINGS
+            }
+            if (capped.size < MIN_TABS) {
+                if (!capped.contains(OVERVIEW)) capped.add(0, OVERVIEW)
+                else capped.add(0, TRANSACTIONS)
+            }
+            return capped
+        }
+    }
+}
+
+@Serializable
 data class UserPreferences(
     val displayName: String = "Pengguna Saku",
     val currency: CurrencyCode = CurrencyCode.IDR,
@@ -75,6 +108,7 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val cornerStyle: CornerStyle = CornerStyle.STANDARD,
     val masked: Boolean = false,
+    val navTabs: List<NavTab> = NavTab.DEFAULT_ACTIVE,
 )
 
 @Serializable
