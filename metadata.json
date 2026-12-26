@@ -1,6 +1,0 @@
-{
-  "name": "Saku",
-  "description": "Aplikasi pencatat keuangan pribadi yang simpel, ringan, dan lengkap dengan dukungan Material Design 3 dan warna dinamis Material You.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
